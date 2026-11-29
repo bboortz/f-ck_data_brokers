@@ -899,7 +899,11 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL):
             box.select('INBOX', readonly=True)
             for ref, request in list(state['requests'].items()):
                 for number in (box.search(None, 'SUBJECT', '"' + ref + '"')[1][0] or b'').split() if request['sent_at'] and request['state'] != 'draft' else []:
-                    message = email.message_from_bytes(box.fetch(number, '(BODY.PEEK[])')[1][0][1], policy=email.policy.default)
+                    parts = box.fetch(number, '(BODY.PEEK[])')[1]
+                    raw = parts[0][1] if parts and isinstance(parts[0], tuple) else None
+                    if not raw:  # some servers answer a match with no body literal (empty or NIL message): nothing to read
+                        continue
+                    message = email.message_from_bytes(raw, policy=email.policy.default)
                     sender, ident, part, broker = clean_email(message['From']), str(message['Message-ID']), message.get_body(('plain', 'html')), state['brokers'][request['broker']]
                     if ident in seen or sender in {address.lower() for address in own_emails(profile)}:
                         continue
